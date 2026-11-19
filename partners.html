@@ -55,6 +55,15 @@
     .privacy{font-size:.9rem;color:var(--muted);margin:0}
     footer{border-top:1px solid var(--line);padding:26px 20px;text-align:center;color:#aab5af;font-size:1rem}
     footer a{color:var(--gold);text-decoration:none}
+    .release-section{border-top:1px solid var(--line);padding-top:20px;margin-top:4px}
+    .release-header{display:flex;justify-content:space-between;align-items:end;gap:14px;margin-bottom:12px}
+    .release-header strong{font-family:"Bricolage Grotesque",sans-serif;font-size:1.15rem}
+    .release-card{border:1px solid var(--line);border-radius:8px;padding:16px;background:#111d1e;display:grid;gap:14px;margin-top:12px}
+    .release-grid{display:grid;grid-template-columns:2fr 1.3fr 1fr 1fr;gap:12px}
+    .release-grid .wide{grid-column:span 2}
+    .remove-release{justify-self:end;min-height:40px;padding:8px 12px;border:1px solid #7b5c55;border-radius:5px;background:transparent;color:#ffd6d1;cursor:pointer}
+    .add-release{min-height:42px;padding:8px 13px;border:1px solid var(--teal);border-radius:5px;background:transparent;color:var(--teal);font-weight:700;cursor:pointer}
+    @media(max-width:650px){.release-grid{grid-template-columns:1fr}.release-grid .wide{grid-column:auto}.release-header{align-items:start;flex-direction:column}}
     .follow-label{margin-top:16px;color:var(--cream);font-weight:700}
     .social-links{display:flex;justify-content:center;gap:18px;margin-top:10px}
     .social-links a{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;color:var(--cream);transition:color .2s,border-color .2s,background .2s}
@@ -108,6 +117,16 @@
             <label for="products" data-es="¿Algo que quieras contarnos? (opcional)" data-en="Anything you would like to share? (optional)">¿Algo que quieras contarnos? (opcional)</label>
             <textarea id="products" name="product_summary" maxlength="5000" data-placeholder-es="Marcas, productos o novedades, si quieres..." data-placeholder-en="Brands, products, or news, if you like..." placeholder="Marcas, productos o novedades, si quieres..."></textarea>
           </div>
+          <div class="release-section">
+            <div class="release-header">
+              <div>
+                <strong data-es="Próximos lanzamientos" data-en="Upcoming releases">Próximos lanzamientos</strong>
+                <p class="help" data-es="Opcional. Agrega hasta 5 cervezas o productos que quieras que conozcamos." data-en="Optional. Add up to 5 beers or products you want us to know about.">Opcional. Agrega hasta 5 cervezas o productos que quieras que conozcamos.</p>
+              </div>
+              <button class="add-release" id="addRelease" type="button" data-es="+ Agregar lanzamiento" data-en="+ Add release">+ Agregar lanzamiento</button>
+            </div>
+            <div id="releaseList"></div>
+          </div>
           <button class="btn submit" id="submit" type="submit" data-es="Enviar información a IBC" data-en="Send information to IBC">Enviar información a IBC</button>
           <p class="privacy" data-es="Usaremos esta información para contactarte sobre posibles oportunidades. Más adelante podrás compartir catálogos, precios y novedades." data-en="We'll use this information to contact you about potential opportunities. You can share catalogs, pricing, and new releases later.">Usaremos esta información para revisar tus productos y dar seguimiento comercial. Tus archivos se guardan en un espacio privado, no público.</p>
         </form>
@@ -152,6 +171,99 @@
         toggle.setAttribute("aria-label", next === "es" ? "Cambiar idioma a inglés" : "Switch language to Spanish");
       }
       toggle.addEventListener("click", () => setLanguage(language === "es" ? "en" : "es"));
+      const releaseList = document.getElementById("releaseList");
+      const addReleaseButton = document.getElementById("addRelease");
+      let releaseCount = 0;
+
+      function releaseCard() {
+        releaseCount += 1;
+        const card = document.createElement("div");
+        card.className = "release-card";
+        card.dataset.release = "true";
+        card.innerHTML = `
+          <div class="release-grid">
+            <div class="field wide">
+              <label>Nombre del producto</label>
+              <input name="release_beer_name" maxlength="180" placeholder="Ej. IPA de temporada">
+            </div>
+            <div class="field">
+              <label>Estilo</label>
+              <input name="release_style" maxlength="120" placeholder="IPA, Pilsner...">
+            </div>
+            <div class="field">
+              <label>Tipo</label>
+              <select name="release_type">
+                <option value="new_release">Nuevo</option>
+                <option value="seasonal">Temporada</option>
+                <option value="collaboration">Colaboración</option>
+                <option value="limited_edition">Edición limitada</option>
+                <option value="returning">Regresa</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>ABV %</label>
+              <input name="release_abv" type="number" min="0" max="100" step="0.1" placeholder="5.2">
+            </div>
+            <div class="field">
+              <label>IBU</label>
+              <input name="release_ibu" type="number" min="0" max="1000" step="1" placeholder="35">
+            </div>
+            <div class="field">
+              <label>Fecha objetivo</label>
+              <input name="release_date" type="date">
+            </div>
+            <div class="field wide">
+              <label>Formato</label>
+              <input name="release_package" maxlength="200" placeholder="Barril, lata 355 ml, botella...">
+            </div>
+            <div class="field">
+              <label>Precio mayorista MXN</label>
+              <input name="release_price" type="number" min="0" step="0.01" placeholder="0.00">
+            </div>
+            <div class="field wide">
+              <label>Asignación / lote</label>
+              <input name="release_batch" maxlength="500" placeholder="Cantidad, cajas, barriles o asignación disponible">
+            </div>
+            <div class="field wide">
+              <label>Alcance de distribución</label>
+              <input name="release_scope" maxlength="300" placeholder="Mazatlán, Sinaloa, México...">
+            </div>
+            <div class="field wide">
+              <label>Notas</label>
+              <textarea name="release_notes" maxlength="2000" placeholder="Cualquier detalle útil sobre el lanzamiento"></textarea>
+            </div>
+          </div>
+          <button class="remove-release" type="button">Eliminar / Remove</button>`;
+        card.querySelector(".remove-release").addEventListener("click", () => {
+          card.remove();
+          addReleaseButton.disabled = releaseList.children.length >= 5;
+        });
+        return card;
+      }
+
+      function addRelease() {
+        if (releaseList.children.length >= 5) return;
+        releaseList.appendChild(releaseCard());
+        addReleaseButton.disabled = releaseList.children.length >= 5;
+      }
+      addReleaseButton.addEventListener("click", addRelease);
+
+      function collectReleases() {
+        return Array.from(releaseList.querySelectorAll(".release-card")).map((card) => ({
+          beer_name: card.querySelector('[name="release_beer_name"]').value.trim(),
+          style: card.querySelector('[name="release_style"]').value.trim(),
+          release_type: card.querySelector('[name="release_type"]').value,
+          abv: card.querySelector('[name="release_abv"]').value,
+          ibu: card.querySelector('[name="release_ibu"]').value,
+          target_release_date: card.querySelector('[name="release_date"]').value,
+          package_format: card.querySelector('[name="release_package"]').value.trim(),
+          batch_allocation: card.querySelector('[name="release_batch"]').value.trim(),
+          wholesale_price_mxn: card.querySelector('[name="release_price"]').value,
+          distribution_scope: card.querySelector('[name="release_scope"]').value.trim(),
+          notes: card.querySelector('[name="release_notes"]').value.trim()
+        })).filter((release) => release.beer_name);
+      }
+
       const requestedLanguage = new URLSearchParams(window.location.search).get("lang");
       setLanguage(requestedLanguage === "en" ? "en" : "es");
 
@@ -192,6 +304,7 @@
           whatsapp: String(data.get("whatsapp") || "").trim(),
           website: String(data.get("website") || "").trim(),
           product_summary: String(data.get("product_summary") || "").trim(),
+          releases: collectReleases(),
           companyFax: String(data.get("companyFax") || "").trim()
         };
         submit.disabled = true;
@@ -221,6 +334,9 @@
           success.classList.add("show");
           success.scrollIntoView({ behavior: "smooth", block: "center" });
           form.reset();
+          releaseList.innerHTML = "";
+          releaseCount = 0;
+          addReleaseButton.disabled = false;
         } catch (err) {
           console.error("Supplier submission failed", err);
           const detail = err && err.message ? String(err.message).slice(0, 160) : "";
