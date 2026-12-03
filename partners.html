@@ -117,6 +117,12 @@
             <label for="products" data-es="¿Algo que quieras contarnos? (opcional)" data-en="Anything you would like to share? (optional)">¿Algo que quieras contarnos? (opcional)</label>
             <textarea id="products" name="product_summary" maxlength="5000" data-placeholder-es="Marcas, productos o novedades, si quieres..." data-placeholder-en="Brands, products, or news, if you like..." placeholder="Marcas, productos o novedades, si quieres..."></textarea>
           </div>
+          <div class="field">
+            <label for="portfolioFiles" data-es="Catálogo y archivos del portafolio" data-en="Portfolio catalog and files">Catálogo y archivos del portafolio</label>
+            <input id="portfolioFiles" name="portfolio_files" type="file" multiple accept=".pdf,.xlsx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/jpeg,image/png">
+            <p class="help" data-es="Opcional. Adjunta hasta 10 archivos: catálogo, lista de precios, fichas técnicas o fotos. PDF, Excel XLSX, JPG o PNG; máximo 25 MB por archivo." data-en="Optional. Attach up to 10 files: catalog, price list, product sheets, or photos. PDF, Excel XLSX, JPG, or PNG; 25 MB maximum per file.">Opcional. Adjunta hasta 10 archivos: catálogo, lista de precios, fichas técnicas o fotos. PDF, Excel XLSX, JPG o PNG; máximo 25 MB por archivo.</p>
+            <div id="selectedFiles" class="file-list" aria-live="polite"></div>
+          </div>
           <div class="release-section">
             <div class="release-header">
               <div>
@@ -150,6 +156,7 @@
     (() => {
       const SUPABASE_URL = "https://kueckuienhnqmkgtgqpi.supabase.co";
       const SUPABASE_KEY = "sb_publishable_Ym1jg6DpfVsZo6f10_YBzA_3yYV522a";
+      const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imt1ZWNrdWllbmhucW1rZ3RncXBpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEyMTMwNDMsImV4cCI6MjEwNjc4OTA0M30.N6KsgqrRLBKM8nl9N2MQdtKxctVdNo4FERMNSDuXRvY";
       const form = document.getElementById("supplierForm");
       const submit = document.getElementById("submit");
       const success = document.getElementById("success");
@@ -171,6 +178,69 @@
         toggle.setAttribute("aria-label", next === "es" ? "Cambiar idioma a inglés" : "Switch language to Spanish");
       }
       toggle.addEventListener("click", () => setLanguage(language === "es" ? "en" : "es"));
+      const portfolioFiles = document.getElementById("portfolioFiles");
+      const selectedFiles = document.getElementById("selectedFiles");
+      const MAX_FILES = 10;
+      const MAX_FILE_BYTES = 25 * 1024 * 1024;
+      const allowedExtensions = /\.(pdf|xlsx|jpe?g|png)$/i;
+
+      portfolioFiles.addEventListener("change", () => {
+        const files = Array.from(portfolioFiles.files || []);
+        if (files.length > MAX_FILES) {
+          portfolioFiles.value = "";
+          selectedFiles.textContent = language === "es" ? "Puedes seleccionar hasta 10 archivos." : "You can select up to 10 files.";
+          return;
+        }
+        const invalid = files.find(file => file.size > MAX_FILE_BYTES || !allowedExtensions.test(file.name));
+        if (invalid) {
+          portfolioFiles.value = "";
+          selectedFiles.textContent = language === "es"
+            ? "Archivo no compatible o mayor de 25 MB: " + invalid.name
+            : "Unsupported file or larger than 25 MB: " + invalid.name;
+          return;
+        }
+        selectedFiles.textContent = files.length
+          ? files.map(file => file.name + " (" + (file.size / 1024 / 1024).toFixed(1) + " MB)").join(" · ")
+          : "";
+      });
+
+      async function uploadPortfolioFiles(files) {
+        if (!files.length) return [];
+        const batchId = crypto.randomUUID();
+        const paths = [];
+        for (let i = 0; i < files.length; i += 1) {
+          const file = files[i];
+          const safeName = file.name.normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-zA-Z0-9._-]+/g, "-")
+            .replace(/^-+|-+$/g, "")
+            .slice(-120) || "portfolio-file";
+          const path = "incoming/" + batchId + "/" + String(i + 1).padStart(2, "0") + "-" + safeName;
+          success.textContent = language === "es"
+            ? "Subiendo archivo " + (i + 1) + " de " + files.length + "…"
+            : "Uploading file " + (i + 1) + " of " + files.length + "…";
+          success.classList.add("show");
+          const objectUrl = SUPABASE_URL + "/storage/v1/object/supplier-submissions/" +
+            path.split("/").map(encodeURIComponent).join("/");
+          const response = await fetch(objectUrl, {
+            method: "POST",
+            headers: {
+              "apikey": SUPABASE_KEY,
+              "Authorization": "Bearer " + SUPABASE_ANON_KEY,
+              "Content-Type": file.type || "application/octet-stream",
+              "x-upsert": "false"
+            },
+            body: file
+          });
+          if (!response.ok) {
+            const detail = await response.text().catch(() => "");
+            throw new Error("Upload failed for " + file.name + (detail ? ": " + detail.slice(0, 100) : ""));
+          }
+          paths.push(path);
+        }
+        return paths;
+      }
+
       const releaseList = document.getElementById("releaseList");
       const addReleaseButton = document.getElementById("addRelease");
       let releaseCount = 0;
@@ -305,13 +375,23 @@
           website: String(data.get("website") || "").trim(),
           product_summary: String(data.get("product_summary") || "").trim(),
           releases: collectReleases(),
+          file_paths: [],
           companyFax: String(data.get("companyFax") || "").trim()
         };
+        const filesToUpload = Array.from(portfolioFiles.files || []);
+        if (filesToUpload.length > MAX_FILES || filesToUpload.some(file => file.size > MAX_FILE_BYTES || !allowedExtensions.test(file.name))) {
+          showError(language === "es"
+            ? "Revisa los archivos: máximo 10, PDF/XLSX/JPG/PNG y 25 MB por archivo."
+            : "Check the files: maximum 10, PDF/XLSX/JPG/PNG, 25 MB per file.");
+          return;
+        }
+
         submit.disabled = true;
         submit.textContent = language === "es" ? "Enviando…" : "Sending…";
         success.textContent = language === "es" ? "Conectando con IBC…" : "Connecting to IBC…";
         success.classList.add("show");
         try {
+          payload.file_paths = await uploadPortfolioFiles(filesToUpload);
           const response = await fetch(SUPABASE_URL + "/functions/v1/supplier-submit", {
             method: "POST",
             headers: {
@@ -336,6 +416,8 @@
           form.reset();
           releaseList.innerHTML = "";
           releaseCount = 0;
+          portfolioFiles.value = "";
+          selectedFiles.textContent = "";
           addReleaseButton.disabled = false;
         } catch (err) {
           console.error("Supplier submission failed", err);
