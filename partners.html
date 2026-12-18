@@ -38,6 +38,8 @@
     .form-intro{margin:0 0 22px;color:var(--muted)}
     form{display:grid;gap:16px}
     .field{display:grid;gap:7px}
+    .field.invalid input,.field.invalid select,.field.invalid textarea{border-color:#ff8f83;box-shadow:0 0 0 2px rgba(255,143,131,.16)}
+    .field-error{color:#ffd6d1;font-size:.9rem;margin:0}
     label{font-weight:700;font-size:1rem}
     .required{color:var(--gold)}
     input,select,textarea{width:100%;min-height:49px;border:1px solid #53605d;border-radius:6px;padding:11px 13px;background:#10191a;color:var(--cream)}
@@ -88,11 +90,11 @@
       <section class="form-panel">
         <h2 data-es="Comparte con IBC" data-en="Share with IBC">Comparte con IBC</h2>
         <p class="form-intro" data-es="Cuéntanos quién eres. Eso es suficiente para empezar." data-en="Tell us who you are. That’s enough to get started.">Cuéntanos quién eres. Eso es suficiente para empezar.</p>
-        <div class="status success show" id="success" role="status" aria-live="polite" data-es="Formulario cargado. Completa los campos y toca Enviar información a IBC." data-en="Form loaded. Complete the fields and tap Send information to IBC.">Formulario cargado. Completa los campos y toca Enviar información a IBC.</div>
+        <div class="status success" id="success" role="status" aria-live="polite"></div>
         <div class="status error" id="error" role="alert" aria-live="assertive"></div>
 
         <form id="supplierForm" novalidate>
-          <div class="trap" aria-hidden="true"><label for="companyFax">Leave this field empty</label><input id="companyFax" name="companyFax" tabindex="-1" autocomplete="off"></div>
+          <div class="trap" aria-hidden="true"><label for="companyFax">Leave this field empty</label><input id="companyFax" name="website_url_confirm" tabindex="-1" autocomplete="new-password"></div>
           <div class="field">
             <label for="company"><span data-es="Empresa / cervecería" data-en="Company / brewery">Empresa / cervecería</span> <span class="required">*</span></label>
             <input id="company" name="company_name" required maxlength="160" autocomplete="organization" placeholder=" ">
@@ -348,6 +350,37 @@
         success.classList.remove("show");
       }
 
+      function clearFieldError(input) {
+        const field = input.closest(".field");
+        if (!field) return;
+        field.classList.remove("invalid");
+        input.removeAttribute("aria-invalid");
+        input.removeAttribute("aria-describedby");
+        const note = field.querySelector(".field-error");
+        if (note) note.remove();
+      }
+
+      function showFieldError(input, message) {
+        clearFieldError(input);
+        const field = input.closest(".field");
+        if (!field) return;
+        field.classList.add("invalid");
+        input.setAttribute("aria-invalid", "true");
+        const note = document.createElement("p");
+        note.className = "field-error";
+        note.id = input.id + "-error";
+        note.textContent = message;
+        field.appendChild(note);
+        input.setAttribute("aria-describedby", note.id);
+      }
+
+      [document.getElementById("company"), document.getElementById("contact"), document.getElementById("email")].forEach((input) => {
+        input.addEventListener("input", () => {
+          clearFieldError(input);
+          error.classList.remove("show");
+        });
+      });
+
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
         error.classList.remove("show");
@@ -358,14 +391,27 @@
         const emailInput = document.getElementById("email");
         const invalidInput = [companyInput, contactInput, emailInput].find((input) => !input.checkValidity());
         if (invalidInput) {
+          const messages = {
+            company: language === "es" ? "Introduce el nombre de la empresa o cervecería." : "Enter your company or brewery name.",
+            contact: language === "es" ? "Introduce el nombre de la persona de contacto." : "Enter the contact person's name.",
+            email: language === "es" ? "Introduce un correo electrónico válido." : "Enter a valid email address."
+          };
+          showFieldError(invalidInput, messages[invalidInput.id] || (language === "es" ? "Revisa este campo." : "Please check this field."));
           showError(language === "es"
-            ? "Revisa los campos obligatorios. Introduce empresa, persona de contacto y un correo electrónico válido."
-            : "Please check the required fields. Enter a company, contact person, and valid email address.");
-          invalidInput.focus();
+            ? "Hay un campo que necesita tu atención. Te llevamos directamente a él."
+            : "One field needs your attention. Taking you directly to it.");
+          invalidInput.scrollIntoView({ behavior: "smooth", block: "center" });
+          window.setTimeout(() => invalidInput.focus({ preventScroll: true }), 350);
           return;
         }
 
-        if (document.getElementById("companyFax").value) return;
+        if (document.getElementById("companyFax").value) {
+          showError(language === "es"
+            ? "No pudimos procesar el formulario. Actualiza la página e inténtalo de nuevo."
+            : "We couldn't process the form. Refresh the page and try again.");
+          error.scrollIntoView({ behavior: "smooth", block: "center" });
+          return;
+        }
         const data = new FormData(form);
         const payload = {
           company_name: String(data.get("company_name") || "").trim(),
